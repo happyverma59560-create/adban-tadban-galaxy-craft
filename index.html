@@ -1,0 +1,345 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ADBAN TADBАN - GALAXY CRAFT</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#10182d;color:white;font-family:Arial}
+#game{width:100vw;height:100vh;display:block}
+#hud{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.panel{background:#10182ddd;padding:12px 15px;border:1px solid #ffffff44;border-radius:14px;pointer-events:auto}
+button{background:#7048e8;color:white;border:0;padding:10px 13px;border-radius:9px;margin:3px;cursor:pointer;font-weight:bold}
+button:hover{background:#9878ff}
+#inventory{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);background:#10182ddd;padding:12px 20px;border-radius:14px;text-align:center;min-width:260px}
+#help{position:absolute;bottom:15px;left:12px;background:#10182ddd;padding:12px;border-radius:12px;font-size:12px;line-height:1.7}
+#message{position:absolute;top:100px;left:50%;transform:translateX(-50%);background:#10182ddd;padding:12px 20px;border-radius:12px;display:none}
+@media(max-width:600px){#help{font-size:10px} .panel{padding:8px;font-size:12px}button{padding:8px}}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div class="panel">
+  <b>🌌 ADBAN TADBАN</b><br>
+  GALAXY CRAFT<br>
+  <span id="mode">SURVIVAL MODE</span>
+ </div>
+ <div class="panel">
+  <button onclick="changeMode()">Change Mode</button>
+  <button onclick="saveGame()">Save</button>
+ </div>
+</div>
+
+<div id="inventory">🎒 INVENTORY<br>
+ <span id="items">Wood: 0 | Gold: 0 | Iron: 0</span>
+</div>
+
+<div id="help">
+ <b>CONTROLS</b><br>
+ W A S D = Move<br>
+ Mouse = Look around<br>
+ SPACE = Jump<br>
+ E = Collect nearby resources<br>
+ B = Build a platform<br>
+</div>
+<div id="message"></div>
+<canvas id="game"></canvas>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x91c8ee);
+scene.fog = new THREE.Fog(0x91c8ee,35,110);
+
+const camera = new THREE.PerspectiveCamera(
+ 70,innerWidth/innerHeight,0.1,300
+);
+const renderer = new THREE.WebGLRenderer({
+ canvas:document.getElementById('game'),antialias:true
+});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x526b43,2));
+const sun = new THREE.DirectionalLight(0xffffff,2.5);
+sun.position.set(-30,50,30);
+sun.castShadow=true;
+scene.add(sun);
+
+// Ground
+const ground = new THREE.Mesh(
+ new THREE.PlaneGeometry(220,220),
+ new THREE.MeshStandardMaterial({color:0x70a95b})
+);
+ground.rotation.x=-Math.PI/2;
+ground.receiveShadow=true;
+scene.add(ground);
+
+// Player
+const player = new THREE.Group();
+const body = new THREE.Mesh(
+ new THREE.CapsuleGeometry(0.48,0.9,4,8),
+ new THREE.MeshStandardMaterial({color:0x6846df})
+);
+body.position.y=1;
+body.castShadow=true;
+player.add(body);
+
+const head = new THREE.Mesh(
+ new THREE.SphereGeometry(0.38,16,12),
+ new THREE.MeshStandardMaterial({color:0xffd1a3})
+);
+head.position.y=1.9;
+player.add(head);
+
+scene.add(player);
+
+// Trees
+function tree(x,z){
+ const trunk=new THREE.Mesh(
+  new THREE.CylinderGeometry(.2,.3,1.5,7),
+  new THREE.MeshStandardMaterial({color:0x79502d})
+ );
+ trunk.position.set(x,.75,z);
+ trunk.castShadow=true;
+ scene.add(trunk);
+ const leaves=new THREE.Mesh(
+  new THREE.ConeGeometry(1.5,3.5,7),
+  new THREE.MeshStandardMaterial({color:0x176b45})
+ );
+ leaves.position.set(x,3,z);
+ leaves.castShadow=true;
+ scene.add(leaves);
+}
+for(let i=0;i<100;i++){
+ let x=(Math.random()-.5)*180;
+ let z=(Math.random()-.5)*180;
+ if(Math.abs(x)>7||Math.abs(z)>7) tree(x,z);
+}
+
+// Mountains
+for(let i=0;i<12;i++){
+ const mountain=new THREE.Mesh(
+  new THREE.ConeGeometry(7+Math.random()*5,12+Math.random()*10,5),
+  new THREE.MeshStandardMaterial({color:0x71849c})
+ );
+ mountain.position.set(
+  (Math.random()-.5)*180,7,(Math.random()-.5)*180
+ );
+ scene.add(mountain);
+}
+
+// Resources
+const resources=[];
+const resourceTypes=[
+ {name:'Wood',color:0x9b602b},
+ {name:'Gold',color:0xffd700},
+ {name:'Iron',color:0xc7d2dc},
+ {name:'Diamond',color:0x35e5e9}
+];
+
+function makeResource(type,x,z){
+ const obj=new THREE.Mesh(
+  new THREE.OctahedronGeometry(.65),
+  new THREE.MeshStandardMaterial({
+   color:resourceTypes[type].color,
+   emissive:resourceTypes[type].color,
+   emissiveIntensity:.18
+  })
+ );
+ obj.position.set(x,.8,z);
+ obj.castShadow=true;
+ scene.add(obj);
+ resources.push({obj,type});
+}
+for(let i=0;i<65;i++){
+ makeResource(i%4,(Math.random()-.5)*75,(Math.random()-.5)*75);
+}
+
+// Game state
+let mode='Survival';
+let inventory={Wood:0,Gold:0,Iron:0,Diamond:0};
+let yaw=0;
+let velocityY=0;
+let onGround=true;
+const keys={};
+let lastSaved='';
+
+function updateInventory(){
+ document.getElementById('items').textContent=
+ mode==='Creative'?'ALL RESOURCES: UNLIMITED':
+ Object.entries(inventory).map(([k,v])=>k+': '+v).join(' | ');
+}
+
+function message(txt){
+ const el=document.getElementById('message');
+ el.textContent=txt;
+ el.style.display='block';
+ setTimeout(()=>el.style.display='none',1800);
+}
+
+window.changeMode=()=>{
+ mode=mode==='Survival'?'Creative':'Survival';
+ document.getElementById('mode').textContent=mode.toUpperCase()+' MODE';
+ updateInventory();
+ saveGame();
+ message(mode+' Mode activated!');
+};
+
+window.saveGame=()=>{
+ const data={
+  mode,inventory,
+  position:player.position.toArray(),
+  yaw
+ };
+ localStorage.setItem('adbanGalaxySave',JSON.stringify(data));
+ lastSaved=JSON.stringify(data);
+ message('🌟 World Saved!');
+};
+
+function loadGame(){
+ try{
+  const data=JSON.parse(localStorage.getItem('adbanGalaxySave'));
+  if(!data)return;
+  mode=data.mode||'Survival';
+  inventory={...inventory,...data.inventory};
+  if(data.position)player.position.fromArray(data.position);
+  yaw=data.yaw||0;
+  document.getElementById('mode').textContent=mode.toUpperCase()+' MODE';
+  updateInventory();
+  message('Welcome back! Your world is loaded.');
+ }catch(e){console.log('Save could not be loaded');}
+}
+loadGame();
+
+// Keyboard
+window.addEventListener('keydown',e=>{
+ keys[e.code]=true;
+ if(e.code==='KeyE')collect();
+ if(e.code==='KeyB')build();
+});
+window.addEventListener('keyup',e=>keys[e.code]=false);
+
+// Mouse camera
+let dragging=false,lastX=0;
+renderer.domElement.addEventListener('pointerdown',e=>{
+ dragging=true;lastX=e.clientX;
+});
+window.addEventListener('pointerup',()=>dragging=false);
+window.addEventListener('pointermove',e=>{
+ if(!dragging)return;
+ yaw-=(e.clientX-lastX)*.006;
+ lastX=e.clientX;
+});
+
+// Collect resources
+function collect(){
+ let nearest=-1,dist=3;
+ resources.forEach((r,i)=>{
+  const d=r.obj.position.distanceTo(player.position);
+  if(d<dist){dist=d;nearest=i;}
+ });
+ if(nearest<0){message('No resource nearby!');return;}
+ const r=resources[nearest];
+ if(mode==='Survival')inventory[resourceTypes[r.type].name]++;
+ scene.remove(r.obj);
+ resources.splice(nearest,1);
+ updateInventory();
+ message('Collected '+resourceTypes[r.type].name+'!');
+ saveGame();
+}
+
+// Build platform
+function build(){
+ if(mode==='Survival'&&inventory.Wood<1){
+  message('You need 1 Wood!');
+  return;
+ }
+ if(mode==='Survival')inventory.Wood--;
+ const platform=new THREE.Mesh(
+  new THREE.BoxGeometry(3,.35,3),
+  new THREE.MeshStandardMaterial({color:0xa77b4b})
+ );
+ platform.position.set(
+  player.position.x+Math.sin(yaw)*3,.2,
+  player.position.z+Math.cos(yaw)*3
+ );
+ platform.castShadow=true;
+ scene.add(platform);
+ updateInventory();
+ saveGame();
+ message('Platform built!');
+}
+
+// Movement and camera
+const clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+ const speed=mode==='Creative'?12:7;
+ const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+ const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+
+ if(keys.KeyW)player.position.addScaledVector(forward,speed*dt);
+ if(keys.KeyS)player.position.addScaledVector(forward,-speed*dt);
+ if(keys.KeyA)player.position.addScaledVector(right,-speed*dt);
+ if(keys.KeyD)player.position.addScaledVector(right,speed*dt);
+
+ if(keys.Space&&onGround){
+  velocityY=8;
+  onGround=false;
+ }
+ velocityY-=22*dt;
+ player.position.y+=velocityY*dt;
+ if(player.position.y<0){
+  player.position.y=0;
+  velocityY=0;
+  onGround=true;
+ }
+
+ player.rotation.y=yaw;
+
+ const offset=new THREE.Vector3(
+  Math.sin(yaw)*9,5,Math.cos(yaw)*9
+ );
+ camera.position.lerp(
+  player.position.clone().add(offset),.12
+ );
+ camera.lookAt(player.position.x,player.position.y+1,player.position.z);
+
+ resources.forEach(r=>{
+  r.obj.rotation.y+=dt;
+  r.obj.position.y=.8+Math.sin(clock.elapsedTime*2+r.obj.id)*.12;
+ });
+
+ renderer.render(scene,camera);
+}
+animate();
+
+// Auto-save
+setInterval(()=>{
+ const data=JSON.stringify({
+  mode,inventory,
+  position:player.position.toArray(),yaw
+ });
+ if(data!==lastSaved){
+  localStorage.setItem('adbanGalaxySave',data);
+  lastSaved=data;
+ }
+},3000);
+
+window.addEventListener('beforeunload',saveGame);
+window.addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+updateInventory();
+</script>
+</body>
+</html>
